@@ -1,8 +1,9 @@
 
-streamlit==1.66.0
+streamlit==1.49.1
 tensorflow==2.16.2
 keras==3.3.3
 numpy==1.26.4
+protobuf==4.25.8
 Pillow==10.4.0
 torch
 open_clip_torch
