@@ -220,6 +220,113 @@ def load_classes():
     with open("class_names.json", "r") as f:
         return json.load(f)
 
+
+# ==========================================
+# MOBILECLIP2 - VALIDASI GAMBAR DAUN TOMAT
+# ==========================================
+
+CLIP_MIN_SCORE = 0.20
+CLIP_MIN_MARGIN = 0.015
+
+@st.cache_resource
+def load_clip_model():
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    model, _, preprocess = open_clip.create_model_and_transforms(
+        "MobileCLIP2-S0",
+        pretrained="dfndr2b"
+    )
+
+    tokenizer = open_clip.get_tokenizer("MobileCLIP2-S0")
+
+    model = model.to(device)
+    model.eval()
+
+    positive_prompts = [
+        "a photo of a tomato leaf",
+        "a close-up photo of a healthy tomato plant leaf",
+        "a photo of a diseased tomato leaf",
+        "a photo of tomato foliage showing leaf disease",
+        "a single tomato leaf photographed outdoors"
+    ]
+
+    negative_prompts = [
+        "a photo of a person",
+        "a photo of an animal",
+        "a photo of a vehicle",
+        "a photo of a building",
+        "a photo of food",
+        "a photo of a flower",
+        "a photo of grass",
+        "a photo of a tree leaf",
+        "a photo of a pepper plant leaf",
+        "a photo of a potato plant leaf",
+        "a photo of an object",
+        "a photo of a landscape"
+    ]
+
+    with torch.no_grad():
+        positive_tokens = tokenizer(positive_prompts).to(device)
+        negative_tokens = tokenizer(negative_prompts).to(device)
+
+        positive_features = model.encode_text(positive_tokens)
+        negative_features = model.encode_text(negative_tokens)
+
+        positive_features = positive_features / positive_features.norm(
+            dim=-1, keepdim=True
+        )
+
+        negative_features = negative_features / negative_features.norm(
+            dim=-1, keepdim=True
+        )
+
+    return (
+        model,
+        preprocess,
+        device,
+        positive_features,
+        negative_features
+    )
+
+
+def validate_tomato_leaf(image):
+    (
+        model,
+        preprocess,
+        device,
+        positive_features,
+        negative_features
+    ) = load_clip_model()
+
+    image_tensor = preprocess(image).unsqueeze(0).to(device)
+
+    with torch.no_grad():
+        image_features = model.encode_image(image_tensor)
+
+        image_features = image_features / image_features.norm(
+            dim=-1, keepdim=True
+        )
+
+        positive_scores = (
+            image_features @ positive_features.T
+        )[0]
+
+        negative_scores = (
+            image_features @ negative_features.T
+        )[0]
+
+        positive_score = float(positive_scores.max().item())
+        negative_score = float(negative_scores.max().item())
+
+        margin = positive_score - negative_score
+
+    is_tomato_leaf = (
+        positive_score >= CLIP_MIN_SCORE
+        and margin >= CLIP_MIN_MARGIN
+    )
+
+    return is_tomato_leaf, positive_score, negative_score, margin
+
 # ==========================================
 # SESSION STATE RIWAYAT
 # ==========================================
