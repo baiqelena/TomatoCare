@@ -1,8 +1,10 @@
-
 import streamlit as st
 import tensorflow as tf
 import numpy as np
 import json
+import torch
+import open_clip
+
 from PIL import Image
 from datetime import datetime
 
