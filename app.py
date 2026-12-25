@@ -204,7 +204,7 @@ if uploaded_file is not None:
             st.image(
                 image,
                 caption="Gambar yang diunggah",
-                use_container_width=stretch
+                use_container_width="stretch"
             )
 
             if st.button("🔍 Deteksi Penyakit Sekarang"):
