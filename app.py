@@ -556,12 +556,12 @@ elif page == "🔬 Deteksi Penyakit" or st.session_state.get(
                         "daun tanaman tomat yang jelas."
                     )
 
-                   st.caption(
+                    st.caption(
                         f"Skor positif: {positive_score:.4f} | "
                         f"Skor negatif: {negative_score:.4f} | "
                         f"Margin: {margin:.4f}"
                     )
-                    
+
                     st.caption(
                         f"Ambang positif: {CLIP_MIN_SCORE} | "
                         f"Ambang margin: {CLIP_MIN_MARGIN}"
