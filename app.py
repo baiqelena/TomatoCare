@@ -241,7 +241,7 @@ def load_classes():
 # ==========================================
 
 CLIP_MIN_SCORE = 0.20
-CLIP_MIN_MARGIN = 0.015
+CLIP_MIN_MARGIN = 0.005
 
 
 @st.cache_resource
