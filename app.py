@@ -29,28 +29,29 @@ st.set_page_config(
 CLIP_MIN_SCORE = 0.20
 CLIP_MIN_MARGIN = 0.005
 
-
 POSITIVE_PROMPTS = [
-    "a photo of a tomato leaf",
-    "a close-up photo of a healthy tomato plant leaf",
-    "a photo of a diseased tomato leaf",
-    "a photo of tomato foliage showing leaf disease",
-    "a single tomato leaf photographed outdoors"
+    "a close up photograph of a tomato plant leaf",
+    "a photograph of a tomato leaf attached to a tomato plant",
+    "a healthy green tomato leaf",
+    "a diseased tomato leaf with visible symptoms",
+    "a tomato plant foliage showing leaf disease",
+    "a compound leaf from a tomato plant",
+    "a tomato leaf with yellow and brown disease spots",
+    "a real photograph of Solanum lycopersicum leaves"
 ]
 
 NEGATIVE_PROMPTS = [
-    "a photo of a person",
-    "a photo of an animal",
-    "a photo of a vehicle",
-    "a photo of a building",
-    "a photo of food",
-    "a photo of a flower",
-    "a photo of grass",
-    "a photo of a tree leaf",
-    "a photo of a pepper plant leaf",
-    "a photo of a potato plant leaf",
-    "a photo of an object",
-    "a photo of a landscape"
+    "a photograph of a person",
+    "a photograph of an animal",
+    "a photograph of a vehicle",
+    "a photograph of a building",
+    "a photograph of food",
+    "a photograph of a flower",
+    "a photograph of grass",
+    "a photograph of a landscape",
+    "a photograph of a tree trunk",
+    "a photograph of an artificial plastic leaf",
+    "a photograph of a non-plant object"
 ]
 
 
@@ -322,7 +323,7 @@ disease_info = {
 
 
 # =====================================================
-# 5. LOAD MODEL MOBILENETV2
+# 5. LOAD MOBILENETV2
 # =====================================================
 
 @st.cache_resource
@@ -355,7 +356,7 @@ def load_class_names():
 
 
 # =====================================================
-# 7. LOAD MODEL MOBILECLIP2
+# 7. LOAD MOBILECLIP2 DAN FITUR TEKS
 # =====================================================
 
 @st.cache_resource
@@ -423,7 +424,7 @@ def load_clip_model():
 
 
 # =====================================================
-# 8. VALIDASI FOTO DENGAN MOBILECLIP2
+# 8. VALIDASI DAUN TOMAT DENGAN MOBILECLIP2
 # =====================================================
 
 def validate_tomato_leaf(image):
@@ -462,28 +463,30 @@ def validate_tomato_leaf(image):
             image_features @ negative_features.T
         )[0]
 
-        positive_score, positive_index = (
-            positive_scores.max(dim=0)
-        )
-
-        negative_score, negative_index = (
-            negative_scores.max(dim=0)
-        )
-
+        # Rata-rata skor kelompok positif dan negatif
         positive_score = float(
-            positive_score.item()
+            positive_scores.mean().item()
         )
 
         negative_score = float(
-            negative_score.item()
+            negative_scores.mean().item()
         )
 
+        # Skor tertinggi digunakan untuk diagnostik
         positive_index = int(
-            positive_index.item()
+            positive_scores.argmax().item()
         )
 
         negative_index = int(
-            negative_index.item()
+            negative_scores.argmax().item()
+        )
+
+        best_positive_prompt = (
+            POSITIVE_PROMPTS[positive_index]
+        )
+
+        best_negative_prompt = (
+            NEGATIVE_PROMPTS[negative_index]
         )
 
         margin = (
@@ -493,14 +496,6 @@ def validate_tomato_leaf(image):
     is_tomato_leaf = (
         positive_score >= CLIP_MIN_SCORE
         and margin >= CLIP_MIN_MARGIN
-    )
-
-    best_positive_prompt = (
-        POSITIVE_PROMPTS[positive_index]
-    )
-
-    best_negative_prompt = (
-        NEGATIVE_PROMPTS[negative_index]
     )
 
     return (
@@ -514,7 +509,7 @@ def validate_tomato_leaf(image):
 
 
 # =====================================================
-# 9. KLASIFIKASI PENYAKIT DENGAN MOBILENETV2
+# 9. KLASIFIKASI MOBILENETV2
 # =====================================================
 
 def predict_disease(image, model, class_names):
@@ -569,7 +564,7 @@ if "page" not in st.session_state:
 
 
 # =====================================================
-# 11. SIDEBAR NAVIGATION
+# 11. SIDEBAR
 # =====================================================
 
 with st.sidebar:
@@ -591,20 +586,19 @@ with st.sidebar:
 
     st.markdown("---")
 
+    pages = [
+        "Beranda",
+        "Deteksi Penyakit",
+        "Riwayat Deteksi",
+        "Tentang"
+    ]
+
     selected_page = st.radio(
         "MENU UTAMA",
-        [
-            "Beranda",
-            "Deteksi Penyakit",
-            "Riwayat Deteksi",
-            "Tentang"
-        ],
-        index=[
-            "Beranda",
-            "Deteksi Penyakit",
-            "Riwayat Deteksi",
-            "Tentang"
-        ].index(st.session_state.page)
+        pages,
+        index=pages.index(
+            st.session_state.page
+        )
     )
 
     st.session_state.page = selected_page
@@ -616,7 +610,7 @@ with st.sidebar:
 
 
 # =====================================================
-# 12. HALAMAN BERANDA
+# 12. BERANDA
 # =====================================================
 
 if st.session_state.page == "Beranda":
@@ -709,7 +703,7 @@ if st.session_state.page == "Beranda":
 
 
 # =====================================================
-# 13. HALAMAN DETEKSI PENYAKIT
+# 13. DETEKSI PENYAKIT
 # =====================================================
 
 elif st.session_state.page == "Deteksi Penyakit":
@@ -772,9 +766,9 @@ elif st.session_state.page == "Deteksi Penyakit":
 
             try:
 
-                # ---------------------------------
+                # -------------------------------------
                 # VALIDASI MOBILECLIP2
-                # ---------------------------------
+                # -------------------------------------
 
                 with st.spinner(
                     "MobileCLIP2 sedang memvalidasi gambar..."
@@ -789,56 +783,62 @@ elif st.session_state.page == "Deteksi Penyakit":
                         best_negative_prompt
                     ) = validate_tomato_leaf(image)
 
-                if not is_valid:
+                st.markdown("### Hasil Validasi MobileCLIP2")
 
-                    st.error(
-                        "❌ Gambar tidak terdeteksi "
-                        "sebagai daun tomat. Silakan "
-                        "unggah foto daun tanaman tomat "
-                        "yang jelas."
-                    )
+                st.write(
+                    f"Skor positif: {positive_score:.4f}"
+                )
 
-                    st.caption(
-                        f"Skor positif: {positive_score:.4f} | "
-                        f"Skor negatif: {negative_score:.4f} | "
-                        f"Margin: {margin:.4f}"
-                    )
+                st.write(
+                    f"Skor negatif: {negative_score:.4f}"
+                )
 
-                    st.caption(
-                        f"Ambang positif: {CLIP_MIN_SCORE} | "
-                        f"Ambang margin: {CLIP_MIN_MARGIN}"
-                    )
+                st.write(
+                    f"Margin: {margin:.4f}"
+                )
 
-                    st.markdown(
-                        "**Diagnostik MobileCLIP2**"
+                st.caption(
+                    f"Ambang positif: {CLIP_MIN_SCORE} | "
+                    f"Ambang margin: {CLIP_MIN_MARGIN}"
+                )
+
+                with st.expander(
+                    "Lihat Diagnostik MobileCLIP2"
+                ):
+
+                    st.write(
+                        "**Deskripsi positif paling cocok:**"
                     )
 
                     st.write(
-                        "Deskripsi positif paling cocok:",
                         best_positive_prompt
                     )
 
                     st.write(
-                        "Deskripsi negatif paling cocok:",
+                        "**Deskripsi negatif paling cocok:**"
+                    )
+
+                    st.write(
                         best_negative_prompt
                     )
 
+                if not is_valid:
+
+                    st.error(
+                        "❌ Gambar belum lolos validasi "
+                        "MobileCLIP2. Silakan periksa "
+                        "hasil diagnostik."
+                    )
+
                     st.warning(
-                        "Proses klasifikasi penyakit "
-                        "dibatalkan karena validasi "
-                        "gambar tidak berhasil."
+                        "Klasifikasi MobileNetV2 dibatalkan "
+                        "karena validasi gambar belum berhasil."
                     )
 
                 else:
 
                     st.success(
                         "✅ Gambar lolos validasi MobileCLIP2."
-                    )
-
-                    st.caption(
-                        f"Skor positif: {positive_score:.4f} | "
-                        f"Skor negatif: {negative_score:.4f} | "
-                        f"Margin: {margin:.4f}"
                     )
 
                     # ---------------------------------
@@ -867,7 +867,9 @@ elif st.session_state.page == "Deteksi Penyakit":
                         predicted_class,
                         {
                             "name": predicted_class,
-                            "description": "Informasi penyakit belum tersedia.",
+                            "description": (
+                                "Informasi penyakit belum tersedia."
+                            ),
                             "cause": "Belum diketahui.",
                             "treatment": [
                                 "Lakukan pemeriksaan lebih lanjut."
@@ -902,14 +904,18 @@ elif st.session_state.page == "Deteksi Penyakit":
                         unsafe_allow_html=True
                     )
 
-                    st.markdown("### 🔬 Informasi Penyakit")
+                    st.markdown(
+                        "### 🔬 Informasi Penyakit"
+                    )
 
                     st.write(
                         "**Penyebab:**",
                         info["cause"]
                     )
 
-                    st.markdown("### 💡 Rekomendasi Penanganan")
+                    st.markdown(
+                        "### 💡 Rekomendasi Penanganan"
+                    )
 
                     for treatment in info["treatment"]:
 
@@ -949,7 +955,7 @@ elif st.session_state.page == "Deteksi Penyakit":
 
 
 # =====================================================
-# 14. HALAMAN RIWAYAT DETEKSI
+# 14. RIWAYAT DETEKSI
 # =====================================================
 
 elif st.session_state.page == "Riwayat Deteksi":
@@ -1010,7 +1016,7 @@ elif st.session_state.page == "Riwayat Deteksi":
 
 
 # =====================================================
-# 15. HALAMAN TENTANG
+# 15. TENTANG
 # =====================================================
 
 elif st.session_state.page == "Tentang":
