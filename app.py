@@ -4,24 +4,208 @@ import tensorflow as tf
 import numpy as np
 import json
 from PIL import Image
+from datetime import datetime
 
-# Konfigurasi halaman
+# ==========================================
+# KONFIGURASI HALAMAN
+# ==========================================
+
 st.set_page_config(
-    page_title="TomatoCare",
+    page_title="TomatoCare - AI Plant Doctor",
     page_icon="🍅",
-    layout="centered"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# Judul aplikasi
-st.title("🍅 TomatoCare")
-st.subheader("Deteksi Penyakit Daun Tomat dengan AI")
+# ==========================================
+# DESAIN CSS
+# ==========================================
 
-st.write(
-    "Unggah foto daun tomat untuk mengetahui "
-    "kondisi kesehatan dan kemungkinan penyakitnya."
-)
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-# Memuat model
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+}
+
+.stApp {
+    background-color: #f5f9f6;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1150px;
+}
+
+.hero {
+    background: linear-gradient(135deg, #14532d, #16a34a);
+    padding: 35px;
+    border-radius: 22px;
+    color: white;
+    margin-bottom: 25px;
+}
+
+.hero h1 {
+    color: white;
+    font-size: 38px;
+    font-weight: 800;
+}
+
+.hero p {
+    color: #dcfce7;
+    font-size: 16px;
+}
+
+.section-title {
+    color: #166534;
+    font-size: 23px;
+    font-weight: 750;
+    margin-top: 15px;
+}
+
+.result-card {
+    background: white;
+    border: 1px solid #dcfce7;
+    padding: 24px;
+    border-radius: 18px;
+    margin: 12px 0;
+}
+
+.small-note {
+    color: #64748b;
+    font-size: 13px;
+}
+
+div.stButton > button {
+    background-color: #15803d;
+    color: white;
+    border-radius: 12px;
+    border: none;
+    min-height: 45px;
+    font-weight: 700;
+}
+
+div.stButton > button:hover {
+    background-color: #166534;
+    color: white;
+    border: none;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# ==========================================
+# INFORMASI PENYAKIT
+# ==========================================
+
+disease_info = {
+    "bacterial_spot": {
+        "name": "Bacterial Spot",
+        "description": "Penyakit bercak bakteri yang menyebabkan munculnya bercak kecil gelap pada daun dan dapat memengaruhi pertumbuhan tanaman.",
+        "tips": [
+            "Gunakan benih dan bibit yang sehat.",
+            "Hindari menyiram daun secara langsung.",
+            "Buang bagian tanaman yang terinfeksi.",
+            "Jaga kebersihan alat pertanian."
+        ]
+    },
+    "early_blight": {
+        "name": "Early Blight",
+        "description": "Penyakit hawar awal yang ditandai bercak cokelat dengan pola lingkaran konsentris seperti target.",
+        "tips": [
+            "Pangkas daun yang terinfeksi.",
+            "Hindari kelembapan berlebihan.",
+            "Berikan jarak tanam yang cukup.",
+            "Lakukan rotasi tanaman."
+        ]
+    },
+    "healthy": {
+        "name": "Healthy Leaf",
+        "description": "Daun terdeteksi dalam kategori sehat berdasarkan prediksi model AI.",
+        "tips": [
+            "Pertahankan penyiraman yang teratur.",
+            "Berikan nutrisi sesuai kebutuhan tanaman.",
+            "Pastikan tanaman mendapat sinar matahari cukup.",
+            "Periksa kondisi daun secara berkala."
+        ]
+    },
+    "late_blight": {
+        "name": "Late Blight",
+        "description": "Penyakit hawar lanjut yang dapat menyebabkan bercak basah kecokelatan dan kerusakan jaringan daun.",
+        "tips": [
+            "Pisahkan tanaman yang menunjukkan gejala.",
+            "Buang bagian tanaman yang terinfeksi.",
+            "Kurangi kelembapan di sekitar tanaman.",
+            "Konsultasikan penggunaan fungisida yang sesuai."
+        ]
+    },
+    "leaf_mold": {
+        "name": "Leaf Mold",
+        "description": "Penyakit kapang daun yang sering berkembang pada kondisi lingkungan lembap.",
+        "tips": [
+            "Tingkatkan sirkulasi udara.",
+            "Hindari penyiraman berlebihan.",
+            "Buang daun yang terinfeksi.",
+            "Jaga jarak antar tanaman."
+        ]
+    },
+    "septoria_leaf_spot": {
+        "name": "Septoria Leaf Spot",
+        "description": "Penyakit bercak daun yang ditandai bintik-bintik kecil dengan bagian tengah berwarna terang.",
+        "tips": [
+            "Buang daun yang terinfeksi.",
+            "Hindari menyiram dari atas tanaman.",
+            "Bersihkan sisa tanaman.",
+            "Lakukan rotasi tanaman."
+        ]
+    },
+    "spider_mites_two_spotted_spider_mite": {
+        "name": "Spider Mites",
+        "description": "Serangan tungau laba-laba yang dapat menyebabkan bintik kekuningan dan kerusakan permukaan daun.",
+        "tips": [
+            "Periksa bagian bawah daun.",
+            "Pisahkan tanaman yang terserang berat.",
+            "Jaga kondisi tanaman agar tidak stres.",
+            "Gunakan pengendalian tungau yang sesuai."
+        ]
+    },
+    "target_spot": {
+        "name": "Target Spot",
+        "description": "Penyakit bercak target yang dapat menimbulkan bercak cokelat dengan pola melingkar pada daun.",
+        "tips": [
+            "Pangkas daun yang terinfeksi.",
+            "Tingkatkan sirkulasi udara.",
+            "Hindari kelembapan berlebihan.",
+            "Jaga kebersihan area tanaman."
+        ]
+    },
+    "tomato_mosaic_virus": {
+        "name": "Tomato Mosaic Virus",
+        "description": "Infeksi virus mosaik tomat yang dapat menyebabkan pola warna belang atau mosaik pada daun.",
+        "tips": [
+            "Cabut tanaman yang terkonfirmasi terinfeksi.",
+            "Bersihkan tangan dan alat pertanian.",
+            "Gunakan bibit yang sehat.",
+            "Kendalikan gulma di sekitar tanaman."
+        ]
+    },
+    "tomato_yellow_leaf_curl_virus": {
+        "name": "Tomato Yellow Leaf Curl Virus",
+        "description": "Penyakit virus yang dapat menyebabkan daun menguning, menggulung, dan pertumbuhan tanaman terhambat.",
+        "tips": [
+            "Pantau keberadaan kutu kebul.",
+            "Gunakan bibit sehat.",
+            "Kendalikan gulma inang.",
+            "Pisahkan tanaman yang terinfeksi."
+        ]
+    }
+}
+
+# ==========================================
+# LOAD MODEL DAN KELAS
+# ==========================================
+
 @st.cache_resource
 def load_model():
     return tf.keras.models.load_model(
@@ -31,119 +215,321 @@ def load_model():
 
 @st.cache_data
 def load_classes():
-    with open("class_names.json", "r") as file:
-        return json.load(file)
+    with open("class_names.json", "r") as f:
+        return json.load(f)
 
-# Informasi kelas
-class_descriptions = {
-    "bacterial_spot": "Bercak bakteri",
-    "early_blight": "Hawar awal",
-    "healthy": "Daun sehat",
-    "late_blight": "Hawar lanjut",
-    "leaf_mold": "Kapang daun",
-    "septoria_leaf_spot": "Bercak daun Septoria",
-    "spider_mites_two_spotted_spider_mite": "Tungau laba-laba",
-    "target_spot": "Bercak target",
-    "tomato_mosaic_virus": "Virus mosaik tomat",
-    "tomato_yellow_leaf_curl_virus": "Virus keriting kuning daun tomat"
-}
+# ==========================================
+# SESSION STATE RIWAYAT
+# ==========================================
 
-# Unggah gambar
-uploaded_file = st.file_uploader(
-    "Pilih foto daun tomat",
-    type=["jpg", "jpeg", "png"]
-)
+if "history" not in st.session_state:
+    st.session_state.history = []
 
-if uploaded_file is not None:
+# ==========================================
+# SIDEBAR
+# ==========================================
 
-    image = Image.open(uploaded_file).convert("RGB")
+with st.sidebar:
+    st.markdown("## 🍅 TomatoCare")
+    st.caption("AI Plant Disease Detection")
 
-    st.image(
-        image,
-        caption="Foto daun tomat",
-        width="stretch"
+    page = st.radio(
+        "Menu Navigasi",
+        ["🏠 Beranda", "🔬 Deteksi Penyakit", "📋 Riwayat Deteksi", "ℹ️ Tentang"]
     )
 
-    if st.button("🔍 Deteksi Penyakit", width="stretch"):
+    st.divider()
 
-        try:
-            with st.spinner("AI sedang menganalisis gambar..."):
+    st.markdown("### 🌱 TomatoCare AI")
+    st.caption("Membantu mengenali penyakit daun tanaman tomat menggunakan kecerdasan buatan.")
 
-                model = load_model()
-                class_names = load_classes()
+# ==========================================
+# HERO BERANDA
+# ==========================================
 
-                # Persiapan gambar
-                image_resized = image.resize((224, 224))
+if page == "🏠 Beranda":
 
-                image_array = np.array(
-                    image_resized,
-                    dtype=np.float32
-                )
+    st.markdown("""
+    <div class="hero">
+        <h1>🍅 TomatoCare</h1>
+        <p>Smart Tomato Plant Disease Detection</p>
+        <p>
+        Kenali kondisi daun tomat dengan bantuan
+        teknologi Artificial Intelligence.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
-                image_array = np.expand_dims(
-                    image_array,
-                    axis=0
-                )
+    st.markdown('<div class="section-title">Selamat Datang!</div>',
+                unsafe_allow_html=True)
 
-                # Prediksi
-                predictions = model.predict(
-                    image_array,
-                    verbose=0
-                )
+    st.write(
+        "TomatoCare membantu pengguna mengenali "
+        "kemungkinan penyakit daun tomat melalui "
+        "analisis gambar menggunakan model AI."
+    )
 
-                probabilities = predictions[0]
+    col1, col2, col3 = st.columns(3)
 
-                predicted_index = int(
-                    np.argmax(probabilities)
-                )
+    with col1:
+        st.markdown("### 🔬")
+        st.markdown("**AI Detection**")
+        st.caption("Analisis gambar daun tomat.")
 
-                predicted_class = class_names[
-                    predicted_index
-                ]
+    with col2:
+        st.markdown("### 🌿")
+        st.markdown("**Disease Information**")
+        st.caption("Informasi dan penjelasan penyakit.")
 
-                confidence = float(
-                    probabilities[predicted_index]
-                ) * 100
+    with col3:
+        st.markdown("### 📊")
+        st.markdown("**Detection History**")
+        st.caption("Melihat riwayat hasil deteksi.")
 
-            st.divider()
-            st.subheader("Hasil Deteksi")
+    st.divider()
 
-            st.write(
-                "**Kondisi daun:**",
-                class_descriptions.get(
+    st.markdown("### 🚀 Mulai Deteksi")
+    st.write(
+        "Unggah gambar daun tomat untuk memulai analisis."
+    )
+
+    if st.button("Mulai Deteksi Sekarang", width="stretch"):
+        st.session_state.navigate_detection = True
+        st.rerun()
+
+# ==========================================
+# DETEKSI PENYAKIT
+# ==========================================
+
+elif page == "🔬 Deteksi Penyakit" or st.session_state.get("navigate_detection", False):
+
+    st.session_state.navigate_detection = False
+
+    st.markdown(
+        '<div class="section-title">🔬 Deteksi Penyakit Daun Tomat</div>',
+        unsafe_allow_html=True
+    )
+
+    st.write(
+        "Unggah foto daun tomat dengan pencahayaan "
+        "yang baik agar hasil analisis lebih optimal."
+    )
+
+    uploaded_file = st.file_uploader(
+        "Pilih gambar daun tomat",
+        type=["jpg", "jpeg", "png"],
+        key="tomato_uploader"
+    )
+
+    if uploaded_file is not None:
+
+        image = Image.open(uploaded_file).convert("RGB")
+
+        st.image(
+            image,
+            caption="Gambar daun tomat",
+            width="stretch"
+        )
+
+        if st.button("🔍 Analisis Sekarang", width="stretch"):
+
+            try:
+                with st.spinner("AI sedang menganalisis gambar..."):
+
+                    model = load_model()
+                    class_names = load_classes()
+
+                    resized_image = image.resize((224, 224))
+
+                    image_array = np.array(
+                        resized_image,
+                        dtype=np.float32
+                    )
+
+                    image_array = np.expand_dims(
+                        image_array,
+                        axis=0
+                    )
+
+                    predictions = model.predict(
+                        image_array,
+                        verbose=0
+                    )
+
+                    probabilities = predictions[0]
+
+                    predicted_index = int(
+                        np.argmax(probabilities)
+                    )
+
+                    predicted_class = class_names[
+                        predicted_index
+                    ]
+
+                    confidence = float(
+                        probabilities[predicted_index]
+                    ) * 100
+
+                info = disease_info.get(
                     predicted_class,
-                    predicted_class
-                )
-            )
-
-            st.metric(
-                "Tingkat Kepercayaan AI",
-                f"{confidence:.2f}%"
-            )
-
-            if confidence >= 80:
-                st.success("Hasil prediksi memiliki tingkat kepercayaan tinggi.")
-            else:
-                st.warning(
-                    "Tingkat kepercayaan rendah. "
-                    "Silakan unggah foto yang lebih jelas."
+                    {
+                        "name": predicted_class,
+                        "description": "Informasi belum tersedia.",
+                        "tips": []
+                    }
                 )
 
-            st.caption(
-                "Hasil ini merupakan prediksi model AI, "
-                "bukan diagnosis profesional."
-            )
+                st.session_state.last_result = {
+                    "class": predicted_class,
+                    "name": info["name"],
+                    "confidence": confidence,
+                    "date": datetime.now().strftime(
+                        "%d-%m-%Y %H:%M:%S"
+                    )
+                }
 
-        except Exception as e:
-            st.error("Terjadi kesalahan saat melakukan deteksi.")
-            st.exception(e)
+                st.session_state.history.insert(
+                    0,
+                    st.session_state.last_result.copy()
+                )
 
-st.divider()
+                st.divider()
 
-st.subheader("Tentang TomatoCare")
-st.write(
-    "TomatoCare merupakan aplikasi berbasis kecerdasan buatan "
-    "untuk membantu mengenali penyakit pada daun tanaman tomat."
-)
+                st.markdown("## 📊 Hasil Analisis")
 
-st.caption("TomatoCare | Proyek UAS")
+                if predicted_class == "healthy":
+                    st.success("🌿 Daun terdeteksi dalam kategori sehat.")
+                else:
+                    st.warning("⚠️ Model mendeteksi kemungkinan penyakit.")
+
+                st.markdown(
+                    f"### {info['name']}"
+                )
+
+                st.metric(
+                    "Tingkat Kepercayaan Model",
+                    f"{confidence:.2f}%"
+                )
+
+                st.progress(
+                    min(max(confidence / 100, 0.0), 1.0)
+                )
+
+                st.markdown("### 📝 Penjelasan")
+                st.write(info["description"])
+
+                st.markdown("### 💡 Tips Penanganan")
+
+                for tip in info["tips"]:
+                    st.markdown(f"- {tip}")
+
+                st.caption(
+                    "Hasil merupakan prediksi model AI, "
+                    "bukan diagnosis profesional. "
+                    "Periksa kondisi tanaman secara langsung "
+                    "sebelum mengambil tindakan."
+                )
+
+            except Exception as e:
+                st.error("Terjadi kesalahan saat melakukan deteksi.")
+                st.exception(e)
+
+# ==========================================
+# RIWAYAT DETEKSI
+# ==========================================
+
+elif page == "📋 Riwayat Deteksi":
+
+    st.markdown(
+        '<div class="section-title">📋 Riwayat Deteksi</div>',
+        unsafe_allow_html=True
+    )
+
+    st.write("Daftar hasil analisis selama sesi aplikasi.")
+
+    if st.session_state.history:
+
+        if st.button("🗑️ Hapus Riwayat"):
+            st.session_state.history = []
+            st.rerun()
+
+        for i, item in enumerate(
+            st.session_state.history,
+            start=1
+        ):
+
+            with st.expander(
+                f"{i}. {item['name']} — {item['date']}"
+            ):
+
+                st.write(
+                    f"**Kategori:** {item['class']}"
+                )
+
+                st.write(
+                    f"**Kepercayaan:** {item['confidence']:.2f}%"
+                )
+
+    else:
+        st.info(
+            "Belum ada riwayat deteksi. "
+            "Silakan lakukan analisis terlebih dahulu."
+        )
+
+# ==========================================
+# TENTANG APLIKASI
+# ==========================================
+
+elif page == "ℹ️ Tentang":
+
+    st.markdown(
+        '<div class="section-title">ℹ️ Tentang TomatoCare</div>',
+        unsafe_allow_html=True
+    )
+
+    st.write("""
+    **TomatoCare** merupakan aplikasi berbasis
+    Artificial Intelligence untuk membantu mengenali
+    penyakit pada daun tanaman tomat.
+
+    Aplikasi ini menggunakan model klasifikasi gambar
+    berbasis TensorFlow dan Keras dengan arsitektur
+    MobileNetV2.
+
+    ### Fitur Utama
+
+    - Deteksi penyakit daun tomat.
+    - Klasifikasi 10 kategori kondisi daun.
+    - Informasi penjelasan penyakit.
+    - Tips penanganan awal.
+    - Riwayat hasil deteksi.
+
+    ### Teknologi
+
+    - Python
+    - Streamlit
+    - TensorFlow
+    - Keras
+    - MobileNetV2
+    - NumPy
+    - Pillow
+
+    ### Kategori Klasifikasi
+
+    1. Bacterial Spot
+    2. Early Blight
+    3. Healthy
+    4. Late Blight
+    5. Leaf Mold
+    6. Septoria Leaf Spot
+    7. Spider Mites
+    8. Target Spot
+    9. Tomato Mosaic Virus
+    10. Tomato Yellow Leaf Curl Virus
+    """)
+
+    st.divider()
+
+    st.caption(
+        "TomatoCare | AI-Based Tomato Leaf Disease Detection | UAS Project"
+    )
