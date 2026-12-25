@@ -1,5 +1,6 @@
 streamlit
-tensorflow==2.15.1
+tensorflow==2.16.2
+keras==3.3.3
 numpy==1.26.4
 Pillow==10.4.0
 torch
