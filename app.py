@@ -1,8 +1,6 @@
 
-import os
 import json
-import uuid
-
+import streamlit as st
 import numpy as np
 import tensorflow as tf
 import torch
@@ -10,73 +8,19 @@ import torch.nn.functional as F
 import open_clip
 
 from PIL import Image, UnidentifiedImageError
-from flask import Flask, render_template, request, url_for
 
-
-# ==================================================
-# 1. KONFIGURASI APLIKASI
-# ==================================================
-
-app = Flask(__name__)
-
-UPLOAD_FOLDER = os.path.join("static", "uploads")
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+st.set_page_config(
+    page_title="TomatoCare",
+    page_icon="🍅",
+    layout="wide"
+)
 
 IMAGE_SIZE = (224, 224)
-
-# Ambang batas confidence MobileNetV2
 CONFIDENCE_THRESHOLD = 80.0
-
-# Ambang batas pemeriksaan MobileCLIP2.
-# Nilai ini masih perlu dikalibrasi menggunakan dataset pengujian.
 CLIP_MIN_SCORE = 0.20
 CLIP_MIN_MARGIN = 0.015
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-
-print("Perangkat:", DEVICE)
-
-
-# ==================================================
-# 2. MEMUAT MODEL MOBILENETV2
-# ==================================================
-
-print("\nMemuat model CNN MobileNetV2...")
-
-try:
-    model = tf.keras.models.load_model("best_tomato_model.keras")
-
-    print("MobileNetV2 berhasil dimuat!")
-
-except Exception as e:
-    raise RuntimeError(
-        f"Gagal memuat model MobileNetV2: {e}"
-    )
-
-
-# ==================================================
-# 3. MEMUAT NAMA KELAS
-# ==================================================
-
-try:
-    with open("class_names.json", "r", encoding="utf-8") as file:
-        class_names = json.load(file)
-
-    print("Daftar kelas berhasil dimuat!")
-    print("Kelas:", class_names)
-
-except Exception as e:
-    raise RuntimeError(
-        f"Gagal memuat class_names.json: {e}"
-    )
-
-
-# ==================================================
-# 4. NAMA PENYAKIT
-# ==================================================
 
 disease_names = {
     "bacterial_spot": "Bacterial Spot",
@@ -85,47 +29,11 @@ disease_names = {
     "late_blight": "Late Blight",
     "leaf_mold": "Leaf Mold",
     "septoria_leaf_spot": "Septoria Leaf Spot",
-    "spider_mites_two_spotted_spider_mite":
-        "Spider Mites",
+    "spider_mites_two_spotted_spider_mite": "Spider Mites",
     "target_spot": "Target Spot",
     "tomato_mosaic_virus": "Tomato Mosaic Virus",
-    "tomato_yellow_leaf_curl_virus":
-        "Tomato Yellow Leaf Curl Virus"
+    "tomato_yellow_leaf_curl_virus": "Tomato Yellow Leaf Curl Virus"
 }
-
-
-# ==================================================
-# 5. MEMUAT MODEL MOBILECLIP2-S0
-# ==================================================
-
-print("\nMemuat model MobileCLIP2-S0...")
-
-try:
-    clip_model, _, clip_preprocess = (
-        open_clip.create_model_and_transforms(
-            "MobileCLIP2-S0",
-            pretrained="dfndr2b"
-        )
-    )
-
-    clip_tokenizer = open_clip.get_tokenizer(
-        "MobileCLIP2-S0"
-    )
-
-    clip_model = clip_model.to(DEVICE)
-    clip_model.eval()
-
-    print("MobileCLIP2-S0 berhasil dimuat!")
-
-except Exception as e:
-    raise RuntimeError(
-        f"Gagal memuat MobileCLIP2-S0: {e}"
-    )
-
-
-# ==================================================
-# 6. DESKRIPSI GAMBAR UNTUK MOBILECLIP2
-# ==================================================
 
 positive_prompts = [
     "a clear photograph of a tomato plant leaf",
@@ -151,318 +59,202 @@ negative_prompts = [
 ]
 
 
-# ==================================================
-# 7. MEMBUAT REPRESENTASI TEKS
-# ==================================================
+@st.cache_resource
+def load_models():
+    model = tf.keras.models.load_model("best_tomato_model.keras")
 
-print("\nMenyiapkan deskripsi MobileCLIP2...")
+    with open("class_names.json", "r", encoding="utf-8") as f:
+        class_names = json.load(f)
 
-try:
+    clip_model, _, clip_preprocess = (
+        open_clip.create_model_and_transforms(
+            "MobileCLIP2-S0",
+            pretrained="dfndr2b"
+        )
+    )
+
+    tokenizer = open_clip.get_tokenizer("MobileCLIP2-S0")
+
+    clip_model = clip_model.to(DEVICE)
+    clip_model.eval()
 
     with torch.no_grad():
+        pos_tokens = tokenizer(positive_prompts).to(DEVICE)
+        neg_tokens = tokenizer(negative_prompts).to(DEVICE)
 
-        positive_tokens = clip_tokenizer(
-            positive_prompts
-        ).to(DEVICE)
-
-        negative_tokens = clip_tokenizer(
-            negative_prompts
-        ).to(DEVICE)
-
-        positive_features = clip_model.encode_text(
-            positive_tokens
+        pos_features = F.normalize(
+            clip_model.encode_text(pos_tokens).float(),
+            dim=-1
         )
-
-        negative_features = clip_model.encode_text(
-            negative_tokens
-        )
-
-        positive_features = F.normalize(
-            positive_features.float(),
+        neg_features = F.normalize(
+            clip_model.encode_text(neg_tokens).float(),
             dim=-1
         )
 
-        negative_features = F.normalize(
-            negative_features.float(),
+        pos_prototype = F.normalize(
+            pos_features.mean(dim=0, keepdim=True),
+            dim=-1
+        )
+        neg_prototype = F.normalize(
+            neg_features.mean(dim=0, keepdim=True),
             dim=-1
         )
 
-        # Membuat satu representasi untuk setiap kelompok
-        positive_prototype = F.normalize(
-            positive_features.mean(dim=0, keepdim=True),
-            dim=-1
-        )
-
-        negative_prototype = F.normalize(
-            negative_features.mean(dim=0, keepdim=True),
-            dim=-1
-        )
-
-    print("Validasi MobileCLIP2 siap digunakan!")
-
-except Exception as e:
-    raise RuntimeError(
-        f"Gagal menyiapkan deskripsi MobileCLIP2: {e}"
+    return (
+        model, class_names, clip_model, clip_preprocess,
+        pos_prototype, neg_prototype
     )
 
 
-# ==================================================
-# 8. FUNGSI VALIDASI GAMBAR
-# ==================================================
+def predict_image(image, models):
+    (
+        model, class_names, clip_model, clip_preprocess,
+        pos_prototype, neg_prototype
+    ) = models
 
-def validate_tomato_leaf(image):
+    clip_image = clip_preprocess(image).unsqueeze(0).to(DEVICE)
 
-    try:
-
-        # Preprocessing gambar sesuai MobileCLIP2
-        clip_image = clip_preprocess(image).unsqueeze(0)
-        clip_image = clip_image.to(DEVICE)
-
-        with torch.no_grad():
-
-            image_features = clip_model.encode_image(
-                clip_image
-            )
-
-            image_features = F.normalize(
-                image_features.float(),
-                dim=-1
-            )
-
-            positive_score = (
-                image_features @ positive_prototype.T
-            ).item()
-
-            negative_score = (
-                image_features @ negative_prototype.T
-            ).item()
-
-            margin = positive_score - negative_score
-
-        print("\nHasil pemeriksaan MobileCLIP2:")
-        print("Skor daun tomat:", round(positive_score, 4))
-        print("Skor bukan daun tomat:", round(negative_score, 4))
-        print("Margin:", round(margin, 4))
-
-        is_tomato_leaf = (
-            positive_score >= CLIP_MIN_SCORE
-            and margin >= CLIP_MIN_MARGIN
+    with torch.no_grad():
+        image_features = F.normalize(
+            clip_model.encode_image(clip_image).float(),
+            dim=-1
         )
 
-        return is_tomato_leaf, positive_score, negative_score
+        positive_score = (
+            image_features @ pos_prototype.T
+        ).item()
 
-    except Exception as e:
-        print("Error validasi MobileCLIP2:", e)
-        raise
+        negative_score = (
+            image_features @ neg_prototype.T
+        ).item()
 
+    margin = positive_score - negative_score
 
-# ==================================================
-# 9. PREPROCESSING MOBILENETV2
-# ==================================================
-
-def preprocess_image(image):
-
-    image = image.resize(IMAGE_SIZE)
+    if not (
+        positive_score >= CLIP_MIN_SCORE
+        and margin >= CLIP_MIN_MARGIN
+    ):
+        return None, None, "not_tomato"
 
     image_array = np.array(
-        image,
+        image.resize(IMAGE_SIZE),
         dtype=np.float32
     )
 
-    image_array = np.expand_dims(
-        image_array,
-        axis=0
+    image_array = np.expand_dims(image_array, axis=0)
+
+    predictions = model.predict(image_array, verbose=0)
+
+    predicted_index = int(np.argmax(predictions[0]))
+    confidence = float(predictions[0][predicted_index] * 100)
+
+    if confidence < CONFIDENCE_THRESHOLD:
+        return None, confidence, "low_confidence"
+
+    predicted_class = class_names[predicted_index]
+
+    display_name = disease_names.get(
+        predicted_class,
+        predicted_class.replace("_", " ").title()
     )
 
-    return image_array
+    return display_name, confidence, "success"
 
 
-# ==================================================
-# 10. HALAMAN UTAMA
-# ==================================================
+# TAMPILAN
+st.markdown("""
+<style>
+.main {
+    background-color: #f5f8f4;
+}
+.hero {
+    background: linear-gradient(120deg, #164d32, #2d8754);
+    padding: 30px;
+    border-radius: 18px;
+    color: white;
+    margin-bottom: 25px;
+}
+.hero h1 { color: white; }
+</style>
+""", unsafe_allow_html=True)
 
-@app.route("/")
-def index():
+st.markdown("""
+<div class="hero">
+    <h1>🍃 TomatoCare 🍅</h1>
+    <p>Sistem Deteksi Penyakit Daun Tomat Berbasis Artificial Intelligence</p>
+    <p>Identifikasi kondisi daun tomat menggunakan MobileNetV2 dan MobileCLIP2.</p>
+</div>
+""", unsafe_allow_html=True)
 
-    return render_template("index.html")
+st.header("🔍 Deteksi Penyakit Daun Tomat")
+st.write("Unggah foto daun tomat untuk memulai proses identifikasi.")
 
+uploaded_file = st.file_uploader(
+    "Pilih gambar daun tomat",
+    type=["jpg", "jpeg", "png"]
+)
 
-# ==================================================
-# 11. PROSES PREDIKSI
-# ==================================================
+if uploaded_file is not None:
+    if uploaded_file.size > 10 * 1024 * 1024:
+        st.error("Ukuran gambar maksimal 10 MB.")
+    else:
+        try:
+            image = Image.open(uploaded_file).convert("RGB")
 
-@app.route("/predict", methods=["POST"])
-def predict():
-
-    if "image" not in request.files:
-
-        return render_template(
-            "index.html",
-            message="Silakan pilih gambar terlebih dahulu."
-        )
-
-    file = request.files["image"]
-
-    if file.filename == "":
-
-        return render_template(
-            "index.html",
-            message="Belum ada gambar yang dipilih."
-        )
-
-    uploaded_image = None
-
-    try:
-
-        # Membuka gambar
-        image = Image.open(file.stream).convert("RGB")
-
-        # Menyimpan gambar
-        filename = str(uuid.uuid4()) + ".jpg"
-
-        image_path = os.path.join(
-            app.config["UPLOAD_FOLDER"],
-            filename
-        )
-
-        image.save(image_path, format="JPEG")
-
-        uploaded_image = url_for(
-            "static",
-            filename="uploads/" + filename
-        )
-
-        # ------------------------------------------
-        # TAHAP 1: VALIDASI MOBILECLIP2
-        # ------------------------------------------
-
-        is_tomato, positive_score, negative_score = (
-            validate_tomato_leaf(image)
-        )
-
-        if not is_tomato:
-
-            return render_template(
-                "index.html",
-                is_not_tomato=True,
-                message=(
-                    "Gambar yang diunggah tidak terdeteksi "
-                    "sebagai daun tomat. Silakan unggah "
-                    "foto daun tanaman tomat."
-                ),
-                uploaded_image=uploaded_image
+            st.image(
+                image,
+                caption="Gambar yang diunggah",
+                use_container_width=True
             )
 
-        # ------------------------------------------
-        # TAHAP 2: PREDIKSI MOBILENETV2
-        # ------------------------------------------
+            if st.button("🔍 Deteksi Penyakit Sekarang"):
+                with st.spinner("Sedang memuat model dan menganalisis gambar..."):
+                    models = load_models()
+                    name, confidence, status = predict_image(image, models)
 
-        processed_image = preprocess_image(image)
+                if status == "not_tomato":
+                    st.error(
+                        "Gambar tidak terdeteksi sebagai daun tomat. "
+                        "Silakan unggah foto daun tanaman tomat."
+                    )
 
-        predictions = model.predict(
-            processed_image,
-            verbose=0
-        )
+                elif status == "low_confidence":
+                    st.warning(
+                        f"Confidence hanya {confidence:.2f}%. "
+                        "Silakan unggah foto daun tomat yang lebih jelas."
+                    )
 
-        predicted_index = int(
-            np.argmax(predictions[0])
-        )
+                else:
+                    st.success("Analisis berhasil!")
+                    st.subheader(f"Hasil: {name}")
+                    st.metric("Tingkat Confidence", f"{confidence:.2f}%")
+                    st.progress(min(confidence / 100, 1.0))
 
-        confidence = float(
-            predictions[0][predicted_index] * 100
-        )
+                    st.info(
+                        "Hasil merupakan prediksi model AI dan bukan "
+                        "pengganti pemeriksaan langsung oleh ahli pertanian."
+                    )
 
-        predicted_class = class_names[predicted_index]
+        except UnidentifiedImageError:
+            st.error("File yang diunggah bukan gambar yang valid.")
 
-        display_name = disease_names.get(
-            predicted_class,
-            predicted_class.replace("_", " ").title()
-        )
+        except Exception as e:
+            st.error(f"Terjadi kesalahan: {e}")
 
-        print("\nHasil prediksi MobileNetV2:")
-        print("Kelas:", predicted_class)
-        print("Confidence:", round(confidence, 2), "%")
+st.divider()
+st.subheader("Tentang Sistem")
+col1, col2, col3 = st.columns(3)
 
-        # ------------------------------------------
-        # TAHAP 3: CEK CONFIDENCE
-        # ------------------------------------------
+with col1:
+    st.markdown("### 🧠 Deep Learning")
+    st.write("Menggunakan Convolutional Neural Network.")
 
-        if confidence < CONFIDENCE_THRESHOLD:
+with col2:
+    st.markdown("### ⚡ MobileNetV2")
+    st.write("Model klasifikasi 10 kelas kondisi daun tomat.")
 
-            return render_template(
-                "index.html",
-                is_not_tomato=True,
-                message=(
-                    "Gambar belum dapat diklasifikasikan "
-                    "dengan tingkat keyakinan yang cukup. "
-                    "Silakan unggah foto daun tomat yang "
-                    "lebih jelas."
-                ),
-                uploaded_image=uploaded_image,
-                confidence=round(confidence, 2)
-            )
+with col3:
+    st.markdown("### 🌿 MobileCLIP2")
+    st.write("Memeriksa kesesuaian gambar dengan daun tomat.")
 
-        # ------------------------------------------
-        # TAHAP 4: TAMPILKAN HASIL
-        # ------------------------------------------
-
-        return render_template(
-            "index.html",
-            prediction=predicted_class,
-            display_name=display_name,
-            confidence=round(confidence, 2),
-            uploaded_image=uploaded_image,
-            is_not_tomato=False
-        )
-
-    except UnidentifiedImageError:
-
-        return render_template(
-            "index.html",
-            is_not_tomato=True,
-            message="File yang diunggah bukan gambar yang valid.",
-            uploaded_image=uploaded_image
-        )
-
-    except Exception as e:
-
-        print("Terjadi kesalahan:", str(e))
-
-        return render_template(
-            "index.html",
-            message=f"Terjadi kesalahan saat memproses gambar: {str(e)}",
-            uploaded_image=uploaded_image
-        )
-
-
-# ==================================================
-# 12. BATAS UKURAN FILE
-# ==================================================
-
-@app.errorhandler(413)
-def file_too_large(error):
-
-    return render_template(
-        "index.html",
-        message="Ukuran gambar terlalu besar. Maksimal 10 MB."
-    ), 413
-
-
-# ==================================================
-# 13. MENJALANKAN FLASK
-# ==================================================
-
-if __name__ == "__main__":
-
-    print("\n====================================")
-    print("TomatoCare siap dijalankan!")
-    print("Buka: http://127.0.0.1:5000")
-    print("====================================\n")
-
-    # Debug reloader dimatikan agar kedua model
-    # tidak dimuat dua kali.
-    app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=False
-    )
+st.caption("TomatoCare — Proyek Sistem Deteksi Penyakit Tanaman Tomat | 2026")
