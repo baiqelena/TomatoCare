@@ -443,10 +443,60 @@ elif page == "🔬 Deteksi Penyakit" or st.session_state.get("navigate_detection
         if st.button("🔍 Analisis Sekarang", width="stretch"):
 
             try:
-                with st.spinner("AI sedang menganalisis gambar..."):
+               
+with st.spinner("MobileCLIP2 sedang memvalidasi gambar..."):
 
-                    model = load_model()
-                    class_names = load_classes()
+    is_valid, positive_score, negative_score, margin = (
+        validate_tomato_leaf(image)
+    )
+
+    if not is_valid:
+        st.error(
+            "❌ Gambar tidak terdeteksi sebagai daun tomat. "
+            "Silakan unggah foto daun tanaman tomat yang jelas."
+        )
+
+        st.caption(
+            f"Skor daun tomat: {positive_score:.3f} | "
+            f"Skor bukan daun: {negative_score:.3f}"
+        )
+
+        st.stop()
+
+with st.spinner("MobileNetV2 sedang mendeteksi penyakit..."):
+
+    model = load_model()
+    class_names = load_classes()
+
+    resized_image = image.resize((224, 224))
+
+    image_array = np.array(
+        resized_image,
+        dtype=np.float32
+    )
+
+    image_array = np.expand_dims(
+        image_array,
+        axis=0
+    )
+
+    predictions = model.predict(
+        image_array,
+        verbose=0
+    )
+
+    probabilities = predictions[0]
+
+    predicted_index = int(
+        np.argmax(probabilities)
+    )
+
+    predicted_class = class_names[predicted_index]
+
+    confidence = float(
+        probabilities[predicted_index]
+    ) * 100
+
 
                     resized_image = image.resize((224, 224))
 
