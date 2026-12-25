@@ -1,3 +1,4 @@
+
 import streamlit as st
 import tensorflow as tf
 import numpy as np
@@ -7,6 +8,7 @@ import open_clip
 
 from PIL import Image
 from datetime import datetime
+
 
 # ==========================================
 # KONFIGURASI HALAMAN
@@ -18,6 +20,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
 
 # ==========================================
 # DESAIN CSS
@@ -97,6 +100,7 @@ div.stButton > button:hover {
 </style>
 """, unsafe_allow_html=True)
 
+
 # ==========================================
 # INFORMASI PENYAKIT
 # ==========================================
@@ -112,6 +116,7 @@ disease_info = {
             "Jaga kebersihan alat pertanian."
         ]
     },
+
     "early_blight": {
         "name": "Early Blight",
         "description": "Penyakit hawar awal yang ditandai bercak cokelat dengan pola lingkaran konsentris seperti target.",
@@ -122,6 +127,7 @@ disease_info = {
             "Lakukan rotasi tanaman."
         ]
     },
+
     "healthy": {
         "name": "Healthy Leaf",
         "description": "Daun terdeteksi dalam kategori sehat berdasarkan prediksi model AI.",
@@ -132,6 +138,7 @@ disease_info = {
             "Periksa kondisi daun secara berkala."
         ]
     },
+
     "late_blight": {
         "name": "Late Blight",
         "description": "Penyakit hawar lanjut yang dapat menyebabkan bercak basah kecokelatan dan kerusakan jaringan daun.",
@@ -142,6 +149,7 @@ disease_info = {
             "Konsultasikan penggunaan fungisida yang sesuai."
         ]
     },
+
     "leaf_mold": {
         "name": "Leaf Mold",
         "description": "Penyakit kapang daun yang sering berkembang pada kondisi lingkungan lembap.",
@@ -152,6 +160,7 @@ disease_info = {
             "Jaga jarak antar tanaman."
         ]
     },
+
     "septoria_leaf_spot": {
         "name": "Septoria Leaf Spot",
         "description": "Penyakit bercak daun yang ditandai bintik-bintik kecil dengan bagian tengah berwarna terang.",
@@ -162,6 +171,7 @@ disease_info = {
             "Lakukan rotasi tanaman."
         ]
     },
+
     "spider_mites_two_spotted_spider_mite": {
         "name": "Spider Mites",
         "description": "Serangan tungau laba-laba yang dapat menyebabkan bintik kekuningan dan kerusakan permukaan daun.",
@@ -172,6 +182,7 @@ disease_info = {
             "Gunakan pengendalian tungau yang sesuai."
         ]
     },
+
     "target_spot": {
         "name": "Target Spot",
         "description": "Penyakit bercak target yang dapat menimbulkan bercak cokelat dengan pola melingkar pada daun.",
@@ -182,6 +193,7 @@ disease_info = {
             "Jaga kebersihan area tanaman."
         ]
     },
+
     "tomato_mosaic_virus": {
         "name": "Tomato Mosaic Virus",
         "description": "Infeksi virus mosaik tomat yang dapat menyebabkan pola warna belang atau mosaik pada daun.",
@@ -192,6 +204,7 @@ disease_info = {
             "Kendalikan gulma di sekitar tanaman."
         ]
     },
+
     "tomato_yellow_leaf_curl_virus": {
         "name": "Tomato Yellow Leaf Curl Virus",
         "description": "Penyakit virus yang dapat menyebabkan daun menguning, menggulung, dan pertumbuhan tanaman terhambat.",
@@ -204,8 +217,9 @@ disease_info = {
     }
 }
 
+
 # ==========================================
-# LOAD MODEL DAN KELAS
+# LOAD MOBILENETV2
 # ==========================================
 
 @st.cache_resource
@@ -215,6 +229,7 @@ def load_model():
         compile=False
     )
 
+
 @st.cache_data
 def load_classes():
     with open("class_names.json", "r") as f:
@@ -222,14 +237,16 @@ def load_classes():
 
 
 # ==========================================
-# MOBILECLIP2 - VALIDASI GAMBAR DAUN TOMAT
+# MOBILECLIP2 - VALIDASI GAMBAR
 # ==========================================
 
 CLIP_MIN_SCORE = 0.20
 CLIP_MIN_MARGIN = 0.015
 
+
 @st.cache_resource
 def load_clip_model():
+
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     model, _, preprocess = open_clip.create_model_and_transforms(
@@ -237,7 +254,9 @@ def load_clip_model():
         pretrained="dfndr2b"
     )
 
-    tokenizer = open_clip.get_tokenizer("MobileCLIP2-S0")
+    tokenizer = open_clip.get_tokenizer(
+        "MobileCLIP2-S0"
+    )
 
     model = model.to(device)
     model.eval()
@@ -266,18 +285,31 @@ def load_clip_model():
     ]
 
     with torch.no_grad():
-        positive_tokens = tokenizer(positive_prompts).to(device)
-        negative_tokens = tokenizer(negative_prompts).to(device)
 
-        positive_features = model.encode_text(positive_tokens)
-        negative_features = model.encode_text(negative_tokens)
+        positive_tokens = tokenizer(
+            positive_prompts
+        ).to(device)
+
+        negative_tokens = tokenizer(
+            negative_prompts
+        ).to(device)
+
+        positive_features = model.encode_text(
+            positive_tokens
+        )
+
+        negative_features = model.encode_text(
+            negative_tokens
+        )
 
         positive_features = positive_features / positive_features.norm(
-            dim=-1, keepdim=True
+            dim=-1,
+            keepdim=True
         )
 
         negative_features = negative_features / negative_features.norm(
-            dim=-1, keepdim=True
+            dim=-1,
+            keepdim=True
         )
 
     return (
@@ -289,7 +321,12 @@ def load_clip_model():
     )
 
 
+# ==========================================
+# FUNGSI VALIDASI DAUN TOMAT
+# ==========================================
+
 def validate_tomato_leaf(image):
+
     (
         model,
         preprocess,
@@ -298,13 +335,19 @@ def validate_tomato_leaf(image):
         negative_features
     ) = load_clip_model()
 
-    image_tensor = preprocess(image).unsqueeze(0).to(device)
+    image_tensor = preprocess(
+        image.convert("RGB")
+    ).unsqueeze(0).to(device)
 
     with torch.no_grad():
-        image_features = model.encode_image(image_tensor)
+
+        image_features = model.encode_image(
+            image_tensor
+        )
 
         image_features = image_features / image_features.norm(
-            dim=-1, keepdim=True
+            dim=-1,
+            keepdim=True
         )
 
         positive_scores = (
@@ -315,8 +358,13 @@ def validate_tomato_leaf(image):
             image_features @ negative_features.T
         )[0]
 
-        positive_score = float(positive_scores.max().item())
-        negative_score = float(negative_scores.max().item())
+        positive_score = float(
+            positive_scores.max().item()
+        )
+
+        negative_score = float(
+            negative_scores.max().item()
+        )
 
         margin = positive_score - negative_score
 
@@ -325,35 +373,57 @@ def validate_tomato_leaf(image):
         and margin >= CLIP_MIN_MARGIN
     )
 
-    return is_tomato_leaf, positive_score, negative_score, margin
+    return (
+        is_tomato_leaf,
+        positive_score,
+        negative_score,
+        margin
+    )
+
 
 # ==========================================
-# SESSION STATE RIWAYAT
+# SESSION STATE
 # ==========================================
 
 if "history" not in st.session_state:
     st.session_state.history = []
+
+if "navigate_detection" not in st.session_state:
+    st.session_state.navigate_detection = False
+
 
 # ==========================================
 # SIDEBAR
 # ==========================================
 
 with st.sidebar:
+
     st.markdown("## 🍅 TomatoCare")
+
     st.caption("AI Plant Disease Detection")
 
     page = st.radio(
         "Menu Navigasi",
-        ["🏠 Beranda", "🔬 Deteksi Penyakit", "📋 Riwayat Deteksi", "ℹ️ Tentang"]
+        [
+            "🏠 Beranda",
+            "🔬 Deteksi Penyakit",
+            "📋 Riwayat Deteksi",
+            "ℹ️ Tentang"
+        ]
     )
 
     st.divider()
 
     st.markdown("### 🌱 TomatoCare AI")
-    st.caption("Membantu mengenali penyakit daun tanaman tomat menggunakan kecerdasan buatan.")
+
+    st.caption(
+        "Membantu mengenali penyakit daun tanaman tomat "
+        "menggunakan kecerdasan buatan."
+    )
+
 
 # ==========================================
-# HERO BERANDA
+# BERANDA
 # ==========================================
 
 if page == "🏠 Beranda":
@@ -369,8 +439,10 @@ if page == "🏠 Beranda":
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="section-title">Selamat Datang!</div>',
-                unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">Selamat Datang!</div>',
+        unsafe_allow_html=True
+    )
 
     st.write(
         "TomatoCare membantu pengguna mengenali "
@@ -398,24 +470,33 @@ if page == "🏠 Beranda":
     st.divider()
 
     st.markdown("### 🚀 Mulai Deteksi")
+
     st.write(
         "Unggah gambar daun tomat untuk memulai analisis."
     )
 
-    if st.button("Mulai Deteksi Sekarang", width="stretch"):
+    if st.button(
+        "Mulai Deteksi Sekarang",
+        width="stretch"
+    ):
         st.session_state.navigate_detection = True
         st.rerun()
+
 
 # ==========================================
 # DETEKSI PENYAKIT
 # ==========================================
 
-elif page == "🔬 Deteksi Penyakit" or st.session_state.get("navigate_detection", False):
+elif page == "🔬 Deteksi Penyakit" or st.session_state.get(
+    "navigate_detection", False
+):
 
     st.session_state.navigate_detection = False
 
     st.markdown(
-        '<div class="section-title">🔬 Deteksi Penyakit Daun Tomat</div>',
+        '<div class="section-title">'
+        '🔬 Deteksi Penyakit Daun Tomat'
+        '</div>',
         unsafe_allow_html=True
     )
 
@@ -432,166 +513,201 @@ elif page == "🔬 Deteksi Penyakit" or st.session_state.get("navigate_detection
 
     if uploaded_file is not None:
 
-        image = Image.open(uploaded_file).convert("RGB")
+        try:
+            image = Image.open(uploaded_file).convert("RGB")
+
+        except Exception:
+            st.error("File gambar tidak dapat dibaca.")
+            st.stop()
 
         st.image(
             image,
-            caption="Gambar daun tomat",
+            caption="Gambar yang diunggah",
             width="stretch"
         )
 
-        if st.button("🔍 Analisis Sekarang", width="stretch"):
+        if st.button(
+            "🔍 Analisis Sekarang",
+            width="stretch"
+        ):
 
             try:
-               
-with st.spinner("MobileCLIP2 sedang memvalidasi gambar..."):
 
-    is_valid, positive_score, negative_score, margin = (
-        validate_tomato_leaf(image)
-    )
+                # ----------------------------------
+                # TAHAP 1: VALIDASI MOBILECLIP2
+                # ----------------------------------
 
-    if not is_valid:
-        st.error(
-            "❌ Gambar tidak terdeteksi sebagai daun tomat. "
-            "Silakan unggah foto daun tanaman tomat yang jelas."
-        )
+                with st.spinner(
+                    "MobileCLIP2 sedang memvalidasi gambar..."
+                ):
 
-        st.caption(
-            f"Skor daun tomat: {positive_score:.3f} | "
-            f"Skor bukan daun: {negative_score:.3f}"
-        )
+                    (
+                        is_valid,
+                        positive_score,
+                        negative_score,
+                        margin
+                    ) = validate_tomato_leaf(image)
 
-        st.stop()
+                if not is_valid:
 
-with st.spinner("MobileNetV2 sedang mendeteksi penyakit..."):
-
-    model = load_model()
-    class_names = load_classes()
-
-    resized_image = image.resize((224, 224))
-
-    image_array = np.array(
-        resized_image,
-        dtype=np.float32
-    )
-
-    image_array = np.expand_dims(
-        image_array,
-        axis=0
-    )
-
-    predictions = model.predict(
-        image_array,
-        verbose=0
-    )
-
-    probabilities = predictions[0]
-
-    predicted_index = int(
-        np.argmax(probabilities)
-    )
-
-    predicted_class = class_names[predicted_index]
-
-    confidence = float(
-        probabilities[predicted_index]
-    ) * 100
-
-
-                    resized_image = image.resize((224, 224))
-
-                    image_array = np.array(
-                        resized_image,
-                        dtype=np.float32
+                    st.error(
+                        "❌ Gambar tidak terdeteksi sebagai "
+                        "daun tomat. Silakan unggah foto "
+                        "daun tanaman tomat yang jelas."
                     )
 
-                    image_array = np.expand_dims(
-                        image_array,
-                        axis=0
+                    st.caption(
+                        f"Skor daun tomat: {positive_score:.3f} | "
+                        f"Skor pembanding: {negative_score:.3f}"
                     )
 
-                    predictions = model.predict(
-                        image_array,
-                        verbose=0
+                    st.info(
+                        "Proses klasifikasi penyakit dibatalkan "
+                        "karena validasi gambar tidak berhasil."
                     )
 
-                    probabilities = predictions[0]
-
-                    predicted_index = int(
-                        np.argmax(probabilities)
-                    )
-
-                    predicted_class = class_names[
-                        predicted_index
-                    ]
-
-                    confidence = float(
-                        probabilities[predicted_index]
-                    ) * 100
-
-                info = disease_info.get(
-                    predicted_class,
-                    {
-                        "name": predicted_class,
-                        "description": "Informasi belum tersedia.",
-                        "tips": []
-                    }
-                )
-
-                st.session_state.last_result = {
-                    "class": predicted_class,
-                    "name": info["name"],
-                    "confidence": confidence,
-                    "date": datetime.now().strftime(
-                        "%d-%m-%Y %H:%M:%S"
-                    )
-                }
-
-                st.session_state.history.insert(
-                    0,
-                    st.session_state.last_result.copy()
-                )
-
-                st.divider()
-
-                st.markdown("## 📊 Hasil Analisis")
-
-                if predicted_class == "healthy":
-                    st.success("🌿 Daun terdeteksi dalam kategori sehat.")
                 else:
-                    st.warning("⚠️ Model mendeteksi kemungkinan penyakit.")
 
-                st.markdown(
-                    f"### {info['name']}"
-                )
+                    st.success(
+                        "✅ Gambar lolos validasi MobileCLIP2."
+                    )
 
-                st.metric(
-                    "Tingkat Kepercayaan Model",
-                    f"{confidence:.2f}%"
-                )
+                    # ----------------------------------
+                    # TAHAP 2: KLASIFIKASI MOBILENETV2
+                    # ----------------------------------
 
-                st.progress(
-                    min(max(confidence / 100, 0.0), 1.0)
-                )
+                    with st.spinner(
+                        "MobileNetV2 sedang mendeteksi penyakit..."
+                    ):
 
-                st.markdown("### 📝 Penjelasan")
-                st.write(info["description"])
+                        model = load_model()
 
-                st.markdown("### 💡 Tips Penanganan")
+                        class_names = load_classes()
 
-                for tip in info["tips"]:
-                    st.markdown(f"- {tip}")
+                        resized_image = image.resize(
+                            (224, 224)
+                        )
 
-                st.caption(
-                    "Hasil merupakan prediksi model AI, "
-                    "bukan diagnosis profesional. "
-                    "Periksa kondisi tanaman secara langsung "
-                    "sebelum mengambil tindakan."
-                )
+                        image_array = np.array(
+                            resized_image,
+                            dtype=np.float32
+                        )
+
+                        image_array = np.expand_dims(
+                            image_array,
+                            axis=0
+                        )
+
+                        predictions = model.predict(
+                            image_array,
+                            verbose=0
+                        )
+
+                        probabilities = predictions[0]
+
+                        predicted_index = int(
+                            np.argmax(probabilities)
+                        )
+
+                        predicted_class = class_names[
+                            predicted_index
+                        ]
+
+                        confidence = float(
+                            probabilities[predicted_index]
+                        ) * 100
+
+                    # ----------------------------------
+                    # TAHAP 3: INFORMASI HASIL
+                    # ----------------------------------
+
+                    info = disease_info.get(
+                        predicted_class,
+                        {
+                            "name": predicted_class,
+                            "description": "Informasi belum tersedia.",
+                            "tips": []
+                        }
+                    )
+
+                    result = {
+                        "class": predicted_class,
+                        "name": info["name"],
+                        "confidence": confidence,
+                        "date": datetime.now().strftime(
+                            "%d-%m-%Y %H:%M:%S"
+                        )
+                    }
+
+                    st.session_state.last_result = result
+
+                    st.session_state.history.insert(
+                        0,
+                        result.copy()
+                    )
+
+                    # ----------------------------------
+                    # TAMPILKAN HASIL
+                    # ----------------------------------
+
+                    st.divider()
+
+                    st.markdown("## 📊 Hasil Analisis")
+
+                    if predicted_class == "healthy":
+
+                        st.success(
+                            "🌿 Daun terdeteksi dalam kategori sehat."
+                        )
+
+                    else:
+
+                        st.warning(
+                            "⚠️ Model mendeteksi kemungkinan penyakit."
+                        )
+
+                    st.markdown(
+                        f"### {info['name']}"
+                    )
+
+                    st.metric(
+                        "Tingkat Kepercayaan Model",
+                        f"{confidence:.2f}%"
+                    )
+
+                    st.progress(
+                        min(
+                            max(confidence / 100, 0.0),
+                            1.0
+                        )
+                    )
+
+                    st.markdown("### 📝 Penjelasan")
+
+                    st.write(
+                        info["description"]
+                    )
+
+                    st.markdown("### 💡 Tips Penanganan")
+
+                    for tip in info["tips"]:
+                        st.markdown(f"- {tip}")
+
+                    st.caption(
+                        "Hasil merupakan prediksi model AI, "
+                        "bukan diagnosis profesional. "
+                        "Periksa kondisi tanaman secara langsung "
+                        "sebelum mengambil tindakan."
+                    )
 
             except Exception as e:
-                st.error("Terjadi kesalahan saat melakukan deteksi.")
+
+                st.error(
+                    "Terjadi kesalahan saat melakukan deteksi."
+                )
+
                 st.exception(e)
+
 
 # ==========================================
 # RIWAYAT DETEKSI
@@ -600,16 +716,22 @@ with st.spinner("MobileNetV2 sedang mendeteksi penyakit..."):
 elif page == "📋 Riwayat Deteksi":
 
     st.markdown(
-        '<div class="section-title">📋 Riwayat Deteksi</div>',
+        '<div class="section-title">'
+        '📋 Riwayat Deteksi'
+        '</div>',
         unsafe_allow_html=True
     )
 
-    st.write("Daftar hasil analisis selama sesi aplikasi.")
+    st.write(
+        "Daftar hasil analisis selama sesi aplikasi."
+    )
 
     if st.session_state.history:
 
         if st.button("🗑️ Hapus Riwayat"):
+
             st.session_state.history = []
+
             st.rerun()
 
         for i, item in enumerate(
@@ -626,14 +748,17 @@ elif page == "📋 Riwayat Deteksi":
                 )
 
                 st.write(
-                    f"**Kepercayaan:** {item['confidence']:.2f}%"
+                    f"**Kepercayaan:** "
+                    f"{item['confidence']:.2f}%"
                 )
 
     else:
+
         st.info(
             "Belum ada riwayat deteksi. "
             "Silakan lakukan analisis terlebih dahulu."
         )
+
 
 # ==========================================
 # TENTANG APLIKASI
@@ -642,7 +767,9 @@ elif page == "📋 Riwayat Deteksi":
 elif page == "ℹ️ Tentang":
 
     st.markdown(
-        '<div class="section-title">ℹ️ Tentang TomatoCare</div>',
+        '<div class="section-title">'
+        'ℹ️ Tentang TomatoCare'
+        '</div>',
         unsafe_allow_html=True
     )
 
@@ -651,12 +778,14 @@ elif page == "ℹ️ Tentang":
     Artificial Intelligence untuk membantu mengenali
     penyakit pada daun tanaman tomat.
 
-    Aplikasi ini menggunakan model klasifikasi gambar
-    berbasis TensorFlow dan Keras dengan arsitektur
-    MobileNetV2.
+    Aplikasi ini menggunakan dua model AI:
+
+    - MobileCLIP2 untuk validasi gambar daun tomat.
+    - MobileNetV2 untuk klasifikasi 10 kategori kondisi daun.
 
     ### Fitur Utama
 
+    - Validasi gambar sebelum klasifikasi.
     - Deteksi penyakit daun tomat.
     - Klasifikasi 10 kategori kondisi daun.
     - Informasi penjelasan penyakit.
@@ -669,6 +798,9 @@ elif page == "ℹ️ Tentang":
     - Streamlit
     - TensorFlow
     - Keras
+    - PyTorch
+    - OpenCLIP
+    - MobileCLIP2
     - MobileNetV2
     - NumPy
     - Pillow
