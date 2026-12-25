@@ -3,3 +3,5 @@ tensorflow==2.22.1
 keras==3.15.1
 numpy>=1.26.0
 Pillow==10.4.0
+torch
+open_clip_torch
